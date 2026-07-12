@@ -1,0 +1,727 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#fbf6ee">
+  <meta name="description" content="ペットの写真と名前を入れるだけ。AIがうちの子からの手紙を書いて、便箋・新聞・表彰状などのカードに仕上げます。">
+  <title>うちのこレター 🐾 — ペットからの手紙カード</title>
+
+  <!-- PWA -->
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="/static/icon-192.png">
+  <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="うちのこレター">
+
+  <style>
+    :root {
+      --bg: #fbf6ee;
+      --surface: #ffffff;
+      --surface-2: #faf3e8;
+      --border: #eadfce;
+      --border-focus: #ff9a62;
+      --text: #43382c;
+      --muted: #9c8d7a;
+      --faint: #c4b6a2;
+      --orange: #ff8a50;
+      --pink: #ff5f8f;
+      --accent-grad: linear-gradient(135deg, #ff9a52, #ff5f8f);
+      --radius: 18px;
+      --cta-h: 92px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+    html { scroll-behavior: smooth; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, 'Hiragino Maru Gothic ProN', 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif;
+      min-height: 100dvh;
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+
+    .aurora {
+      position: fixed; inset: 0; z-index: -1; pointer-events: none;
+      background:
+        radial-gradient(600px 400px at 88% -5%, rgba(255,154,82,0.14), transparent 70%),
+        radial-gradient(520px 400px at -10% 30%, rgba(255,95,143,0.09), transparent 70%),
+        radial-gradient(700px 500px at 50% 112%, rgba(255,200,120,0.16), transparent 70%);
+    }
+
+    .app {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: calc(20px + env(safe-area-inset-top)) 18px calc(var(--cta-h) + 40px + env(safe-area-inset-bottom));
+    }
+
+    /* ── ヘッダー ── */
+    header { text-align: center; margin-bottom: 26px; }
+    .logo-row { display: inline-flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+    .logo-mark {
+      width: 42px; height: 42px; border-radius: 13px;
+      background: var(--accent-grad);
+      display: grid; place-items: center;
+      font-size: 1.3rem;
+      box-shadow: 0 4px 16px rgba(255,138,80,0.35);
+    }
+    header h1 {
+      font-size: 1.45rem; letter-spacing: 0.01em;
+      background: linear-gradient(135deg, #f07a30, #f0447a);
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    header .tagline { color: var(--muted); font-size: 0.85rem; }
+
+    /* ── カード共通 ── */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px 18px;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 12px rgba(160,120,70,0.06);
+    }
+    .step-head { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+    .step-num {
+      flex: 0 0 auto;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent-grad);
+      display: grid; place-items: center;
+      font-size: 0.78rem; font-weight: 800; color: #fff;
+    }
+    .step-head.done .step-num { background: #3dbd8a; }
+    .step-title { font-size: 0.95rem; font-weight: 700; }
+    .step-sub { font-size: 0.75rem; color: var(--muted); margin-left: auto; }
+
+    /* ── 写真アップロード ── */
+    .upload-zone {
+      position: relative;
+      border: 2px dashed #e3d2ba;
+      border-radius: 14px;
+      min-height: 150px;
+      display: grid; place-items: center;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+      overflow: hidden;
+      background: var(--surface-2);
+    }
+    .upload-zone:active { background: #f5e9d8; }
+    .upload-zone.dragover { border-color: var(--orange); background: #fdeede; }
+    .upload-zone.has-image { border-style: solid; border-color: var(--border); min-height: 0; background: none; }
+    .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+    .upload-prompt { padding: 26px 16px; }
+    .upload-icon { font-size: 2rem; margin-bottom: 6px; }
+    .upload-main { font-size: 0.92rem; font-weight: 600; }
+    .upload-hint { color: var(--faint); font-size: 0.78rem; margin-top: 4px; }
+    #preview { width: 100%; display: none; aspect-ratio: 1/1; object-fit: cover; }
+    .change-photo {
+      display: none;
+      position: absolute; right: 10px; bottom: 10px;
+      background: rgba(60,45,30,0.65); backdrop-filter: blur(6px);
+      color: #fff; font-size: 0.78rem; font-weight: 600;
+      padding: 7px 12px; border-radius: 999px;
+      pointer-events: none;
+    }
+    .upload-zone.has-image .change-photo { display: block; }
+
+    /* ── 入力 ── */
+    input[type=text], textarea {
+      width: 100%;
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      border-radius: 12px;
+      color: var(--text);
+      padding: 13px 14px;
+      font-size: 16px; /* iOSズーム防止 */
+      font-family: inherit;
+      transition: border-color .2s;
+    }
+    textarea { resize: none; min-height: 72px; line-height: 1.6; }
+    input::placeholder, textarea::placeholder { color: var(--faint); }
+    input:focus, textarea:focus { outline: none; border-color: var(--border-focus); }
+    .field-label { display: block; font-size: 0.8rem; font-weight: 700; color: var(--muted); margin: 14px 0 7px; }
+    .field-label:first-of-type { margin-top: 0; }
+    .field-label .opt { font-weight: 400; font-size: 0.72rem; color: var(--faint); }
+
+    .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+    .chip {
+      background: var(--surface-2);
+      border: 1.5px solid var(--border);
+      color: var(--muted);
+      font-size: 0.8rem;
+      padding: 7px 13px;
+      border-radius: 999px;
+      cursor: pointer;
+      font-family: inherit;
+      transition: all .15s;
+    }
+    .chip.on {
+      background: #fff1e5;
+      border-color: var(--orange);
+      color: #d9612a;
+      font-weight: 700;
+    }
+
+    /* ── テンプレート ── */
+    .templates {
+      display: flex; gap: 10px;
+      overflow-x: auto;
+      padding: 4px 2px 10px;
+      margin: 0 -18px; padding-left: 18px; padding-right: 18px;
+      scroll-snap-type: x mandatory;
+      scrollbar-width: none;
+    }
+    .templates::-webkit-scrollbar { display: none; }
+    .tmpl-card {
+      flex: 0 0 100px;
+      scroll-snap-align: start;
+      border: 2px solid var(--border);
+      border-radius: 14px;
+      padding: 14px 6px 12px;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      position: relative;
+      transition: transform .15s, border-color .15s, box-shadow .15s;
+    }
+    .tmpl-card.active {
+      border-color: var(--orange);
+      transform: scale(1.04);
+      box-shadow: 0 6px 18px rgba(255,138,80,0.25);
+    }
+    .tmpl-check {
+      display: none;
+      position: absolute; top: -7px; right: -7px;
+      width: 22px; height: 22px; border-radius: 50%;
+      background: #3dbd8a; color: #fff;
+      font-size: 0.72rem; font-weight: 800;
+      place-items: center;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+    }
+    .tmpl-card.active .tmpl-check { display: grid; }
+    .tmpl-icon { font-size: 1.5rem; margin-bottom: 6px; }
+    .tmpl-name { font-size: 0.72rem; font-weight: 800; margin-bottom: 3px; }
+    .tmpl-desc { font-size: 0.62rem; opacity: 0.75; line-height: 1.35; }
+
+    /* ── 固定CTA ── */
+    .cta-bar {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 50;
+      padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+      background: rgba(251,246,238,0.85);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(160,120,70,0.12);
+    }
+    .cta-inner { max-width: 520px; margin: 0 auto; }
+    .btn-generate {
+      display: flex; align-items: center; justify-content: center; gap: 10px;
+      width: 100%;
+      padding: 16px;
+      border: none;
+      border-radius: 14px;
+      background: var(--accent-grad);
+      color: #fff;
+      font-size: 1.02rem; font-weight: 800;
+      font-family: inherit;
+      letter-spacing: 0.03em;
+      cursor: pointer;
+      transition: opacity .2s, transform .1s, filter .2s;
+      box-shadow: 0 6px 20px rgba(255,110,90,0.35);
+    }
+    .btn-generate:active { transform: scale(0.985); }
+    .btn-generate:disabled { filter: grayscale(0.5); opacity: 0.55; cursor: not-allowed; box-shadow: none; }
+    .cta-hint { text-align: center; font-size: 0.72rem; color: var(--muted); margin-top: 6px; min-height: 1em; }
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,0.4);
+      border-top-color: #fff;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* ── 結果 ── */
+    #resultCard { display: none; }
+    #resultCard.show { display: block; animation: fadeUp .4s ease; }
+    @keyframes fadeUp { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+    #resultImg {
+      width: 100%; border-radius: 14px; display: block;
+      box-shadow: 0 10px 30px rgba(120,80,40,0.25);
+    }
+    .letter-box {
+      display: flex; align-items: flex-start; gap: 10px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px 14px;
+      margin-top: 14px;
+    }
+    .letter-text { flex: 1; font-size: 0.95rem; color: #7a5c3e; line-height: 1.7; word-break: break-word; }
+    .icon-btn {
+      flex: 0 0 auto;
+      background: none; border: 1px solid var(--border);
+      border-radius: 10px;
+      color: var(--muted);
+      width: 38px; height: 38px;
+      font-size: 1rem;
+      cursor: pointer;
+      transition: color .15s, border-color .15s;
+    }
+    .icon-btn:active { color: var(--text); border-color: var(--orange); }
+    .result-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .action-btn {
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+      padding: 13px 8px;
+      border-radius: 12px;
+      border: 1.5px solid var(--orange);
+      background: none;
+      color: #d9612a;
+      font-size: 0.9rem; font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      text-decoration: none;
+      transition: background .15s, color .15s;
+    }
+    .action-btn:active { background: var(--orange); color: #fff; }
+    .action-btn.full { grid-column: 1 / -1; border-color: var(--border); color: var(--muted); }
+    .save-note { font-size: 0.72rem; color: var(--faint); text-align: center; margin-top: 10px; }
+
+    /* ── 履歴 ── */
+    #historyCard { display: none; }
+    .history-strip { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+    .history-strip::-webkit-scrollbar { display: none; }
+    .history-item {
+      flex: 0 0 84px; width: 84px; height: 84px;
+      border-radius: 10px; overflow: hidden;
+      border: 1px solid var(--border);
+      cursor: pointer; padding: 0; background: none;
+    }
+    .history-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .history-head { display: flex; align-items: center; margin-bottom: 12px; }
+    .history-clear { margin-left: auto; background: none; border: none; color: var(--faint); font-size: 0.75rem; cursor: pointer; font-family: inherit; }
+
+    /* ── トースト ── */
+    #toast {
+      position: fixed; left: 50%; bottom: calc(var(--cta-h) + 18px + env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(12px);
+      background: rgba(70,52,36,0.94);
+      color: #fff8ef;
+      font-size: 0.85rem;
+      padding: 11px 20px;
+      border-radius: 999px;
+      opacity: 0; pointer-events: none;
+      transition: opacity .25s, transform .25s;
+      z-index: 100;
+      max-width: 86vw; text-align: center;
+      box-shadow: 0 8px 24px rgba(80,50,20,0.35);
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    footer { text-align: center; color: var(--faint); font-size: 0.7rem; margin-top: 30px; line-height: 1.8; }
+  </style>
+</head>
+<body>
+<div class="aurora"></div>
+
+<div class="app">
+  <header>
+    <div class="logo-row">
+      <div class="logo-mark">🐾</div>
+      <h1>うちのこレター</h1>
+    </div>
+    <p class="tagline">うちの子から、あなたへ。AIがお手紙を書いてカードにします。</p>
+  </header>
+
+  <!-- STEP 1: 写真 -->
+  <section class="card">
+    <div class="step-head">
+      <span class="step-num">1</span>
+      <span class="step-title">うちの子の写真</span>
+      <span class="step-sub">犬・猫・鳥・なんでもOK</span>
+    </div>
+    <div class="upload-zone" id="uploadZone">
+      <input type="file" id="imageInput" accept="image/*" aria-label="写真を選択">
+      <div class="upload-prompt" id="uploadPrompt">
+        <div class="upload-icon">📷</div>
+        <p class="upload-main">タップして写真を選ぶ</p>
+        <p class="upload-hint">JPG / PNG / HEIC 対応・カメラ撮影もOK</p>
+      </div>
+      <img id="preview" alt="選択した写真のプレビュー">
+      <span class="change-photo">写真を変更</span>
+    </div>
+  </section>
+
+  <!-- STEP 2: この子のこと -->
+  <section class="card">
+    <div class="step-head">
+      <span class="step-num">2</span>
+      <span class="step-title">この子のこと</span>
+      <span class="step-sub">AIがお手紙を代筆</span>
+    </div>
+    <label class="field-label" for="nameInput">なまえ</label>
+    <input type="text" id="nameInput" maxlength="12" placeholder="例：モカ" autocomplete="off">
+
+    <label class="field-label">せいかく・とくちょう <span class="opt">（タップで選択・複数OK）</span></label>
+    <div class="chips" id="traitChips">
+      <button class="chip" type="button">甘えん坊</button>
+      <button class="chip" type="button">食いしん坊</button>
+      <button class="chip" type="button">おてんば</button>
+      <button class="chip" type="button">おっとり</button>
+      <button class="chip" type="button">ツンデレ</button>
+      <button class="chip" type="button">やんちゃ</button>
+      <button class="chip" type="button">びびり</button>
+      <button class="chip" type="button">おうじさま気質</button>
+      <button class="chip" type="button">おひめさま気質</button>
+    </div>
+
+    <label class="field-label" for="episodeInput">さいきんのできごと <span class="opt">（任意・60文字まで）</span></label>
+    <textarea id="episodeInput" maxlength="60" rows="2"
+      placeholder="例：はじめてのトリミングをがんばった"></textarea>
+  </section>
+
+  <!-- STEP 3: カードデザイン -->
+  <section class="card">
+    <div class="step-head">
+      <span class="step-num">3</span>
+      <span class="step-title">カードのデザイン</span>
+      <span class="step-sub">8種類</span>
+    </div>
+    <div class="templates" id="templates" role="listbox" aria-label="カードデザイン"></div>
+  </section>
+
+  <!-- 結果 -->
+  <section class="card" id="resultCard" aria-live="polite">
+    <div class="step-head done">
+      <span class="step-num">✓</span>
+      <span class="step-title">お手紙が届きました！</span>
+    </div>
+    <img id="resultImg" alt="生成されたお手紙カード">
+    <div class="letter-box">
+      <p class="letter-text" id="letterText"></p>
+      <button class="icon-btn" id="copyBtn" type="button" aria-label="お手紙をコピー">⧉</button>
+    </div>
+    <div class="result-actions">
+      <a class="action-btn" id="downloadBtn" download="uchinoko_letter.jpg">⬇ 保存</a>
+      <button class="action-btn" id="shareBtn" type="button">↗ 共有</button>
+      <button class="action-btn full" id="retryBtn" type="button">🎨 デザインを変えてもう一度</button>
+    </div>
+    <p class="save-note">iPhoneは画像を長押し →「写真に追加」でも保存できます</p>
+  </section>
+
+  <!-- 履歴 -->
+  <section class="card" id="historyCard">
+    <div class="history-head">
+      <div class="step-head" style="margin:0;">
+        <span class="step-title">🕐 最近のお手紙</span>
+      </div>
+      <button class="history-clear" id="historyClear" type="button">すべて削除</button>
+    </div>
+    <div class="history-strip" id="historyStrip"></div>
+  </section>
+
+  <footer>
+    写真はサーバーに保存されません（画像生成後すぐ破棄）<br>
+    &copy; 2026 うちのこレター
+  </footer>
+</div>
+
+<!-- 固定CTA -->
+<div class="cta-bar">
+  <div class="cta-inner">
+    <button class="btn-generate" id="generateBtn" type="button" disabled>
+      <span id="btnLabel">💌 お手紙をもらう</span>
+    </button>
+    <p class="cta-hint" id="ctaHint">写真となまえを入れるとお手紙が届きます</p>
+  </div>
+</div>
+
+<div id="toast" role="status"></div>
+
+<script>
+'use strict';
+
+/* ─────────── 定数・状態 ─────────── */
+const TEMPLATES = [
+  { id: 'letter',    icon: '💌', name: 'びんせん',       desc: '定番・あたたかい' },
+  { id: 'polaroid',  icon: '📸', name: 'ポラロイド',     desc: 'かわいい・SNS映え' },
+  { id: 'newspaper', icon: '📰', name: 'うちのこ新聞',   desc: 'おもしろ・話題に' },
+  { id: 'award',     icon: '🏆', name: 'ひょうしょうじょう', desc: '記念日・お祝い' },
+  { id: 'bubble',    icon: '💬', name: 'まんが',         desc: 'コミック風・楽しい' },
+  { id: 'postcard',  icon: '📮', name: 'ポストカード',   desc: '切手&消印・レトロ' },
+  { id: 'star',      icon: '🌙', name: 'ほしぞら',       desc: 'しっとり・夜' },
+  { id: 'cafe',      icon: '☕', name: 'レトロ喫茶',     desc: '本日のスペシャル' },
+];
+const HISTORY_KEY = 'uchinoko_history_v1';
+const HISTORY_MAX = 4;
+
+let selectedTemplate = 'letter';
+let imageBlob = null;
+let generating = false;
+let lastLetter = { key: null, letter: null };  // 同じ入力なら手紙を再利用してAPI節約
+
+/* ─────────── 要素 ─────────── */
+const $ = (id) => document.getElementById(id);
+const imageInput = $('imageInput'), preview = $('preview'), uploadZone = $('uploadZone'),
+      uploadPrompt = $('uploadPrompt'), nameInput = $('nameInput'), episodeInput = $('episodeInput'),
+      generateBtn = $('generateBtn'), btnLabel = $('btnLabel'), ctaHint = $('ctaHint'),
+      resultCard = $('resultCard'), resultImg = $('resultImg'), letterText = $('letterText'),
+      downloadBtn = $('downloadBtn'), shareBtn = $('shareBtn');
+
+/* ─────────── トースト ─────────── */
+let toastTimer = null;
+function toast(msg) {
+  const el = $('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/* ─────────── テンプレート描画 ─────────── */
+const tmplWrap = $('templates');
+TEMPLATES.forEach(t => {
+  const el = document.createElement('div');
+  el.className = 'tmpl-card' + (t.id === selectedTemplate ? ' active' : '');
+  el.dataset.t = t.id;
+  el.setAttribute('role', 'option');
+  el.innerHTML = `<span class="tmpl-check">✓</span>
+    <div class="tmpl-icon">${t.icon}</div>
+    <div class="tmpl-name">${t.name}</div>
+    <div class="tmpl-desc">${t.desc}</div>`;
+  el.addEventListener('click', () => {
+    document.querySelectorAll('.tmpl-card').forEach(c => c.classList.remove('active'));
+    el.classList.add('active');
+    selectedTemplate = t.id;
+  });
+  tmplWrap.appendChild(el);
+});
+
+/* ─────────── 写真選択（クライアント側縮小 → HEICも解決） ─────────── */
+async function processImageFile(file) {
+  try {
+    let bitmap;
+    try {
+      bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
+    } catch {
+      bitmap = await new Promise((resolve, reject) => {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        img.onload = () => { URL.revokeObjectURL(url); resolve(img); };
+        img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('decode failed')); };
+        img.src = url;
+      });
+    }
+    const w = bitmap.width, h = bitmap.height;
+    const MAX_DIM = 1600;
+    const scale = Math.min(1, MAX_DIM / Math.max(w, h));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(w * scale);
+    canvas.height = Math.round(h * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    if (bitmap.close) bitmap.close();
+    const blob = await new Promise(r => canvas.toBlob(r, 'image/jpeg', 0.9));
+    if (!blob) throw new Error('encode failed');
+    imageBlob = blob;
+    preview.src = URL.createObjectURL(blob);
+    preview.style.display = 'block';
+    uploadPrompt.style.display = 'none';
+    uploadZone.classList.add('has-image');
+    updateCta();
+  } catch (e) {
+    toast('この写真は読み込めませんでした。別の写真を試してください');
+  }
+}
+
+imageInput.addEventListener('change', function () {
+  if (this.files && this.files[0]) processImageFile(this.files[0]);
+});
+uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
+uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
+uploadZone.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadZone.classList.remove('dragover');
+  if (e.dataTransfer.files[0]) processImageFile(e.dataTransfer.files[0]);
+});
+
+/* ─────────── 性格チップ（複数選択） ─────────── */
+$('traitChips').addEventListener('click', e => {
+  const chip = e.target.closest('.chip');
+  if (!chip) return;
+  chip.classList.toggle('on');
+});
+function selectedTraits() {
+  return [...document.querySelectorAll('#traitChips .chip.on')].map(c => c.textContent).join('、');
+}
+
+nameInput.addEventListener('input', updateCta);
+
+/* ─────────── CTA状態 ─────────── */
+function updateCta() {
+  if (generating) return;
+  const hasPhoto = !!imageBlob;
+  const hasName = nameInput.value.trim().length > 0;
+  generateBtn.disabled = !(hasPhoto && hasName);
+  if (!hasPhoto && !hasName) ctaHint.textContent = '写真となまえを入れるとお手紙が届きます';
+  else if (!hasPhoto) ctaHint.textContent = 'あとは写真を選ぶだけ！';
+  else if (!hasName) ctaHint.textContent = 'あとはなまえを入れるだけ！';
+  else ctaHint.textContent = '';
+}
+
+/* ─────────── 生成 ─────────── */
+const STAGES = ['✍️ お手紙を書いています…', '🎨 カードにしています…', '💌 ポストに投函中…'];
+let stageTimer = null;
+
+function setGenerating(on) {
+  generating = on;
+  generateBtn.disabled = on || !(imageBlob && nameInput.value.trim());
+  if (on) {
+    let i = 0;
+    btnLabel.innerHTML = `<span class="spinner"></span> ${STAGES[0]}`;
+    stageTimer = setInterval(() => {
+      i = Math.min(i + 1, STAGES.length - 1);
+      btnLabel.innerHTML = `<span class="spinner"></span> ${STAGES[i]}`;
+    }, 2600);
+  } else {
+    clearInterval(stageTimer);
+    btnLabel.textContent = '💌 お手紙をもらう';
+    updateCta();
+  }
+}
+
+generateBtn.addEventListener('click', generate);
+
+async function generate() {
+  if (generating) return;
+  const name = nameInput.value.trim();
+  const traits = selectedTraits();
+  const episode = episodeInput.value.trim();
+  if (!imageBlob) { toast('写真を選んでください'); return; }
+  if (!name) { toast('なまえを入力してください'); return; }
+  if (!navigator.onLine) { toast('オフラインです。通信環境を確認してください'); return; }
+
+  setGenerating(true);
+  const form = new FormData();
+  form.append('image', imageBlob, 'photo.jpg');
+  form.append('name', name);
+  form.append('traits', traits);
+  form.append('episode', episode);
+  form.append('template', selectedTemplate);
+  // 入力が同じなら前回の手紙を再利用（速い・API代の節約）
+  const key = `${name}|${traits}|${episode}`;
+  if (lastLetter.key === key && lastLetter.letter) {
+    form.append('letter', lastLetter.letter);
+  }
+
+  try {
+    const res = await fetch('/generate', { method: 'POST', body: form });
+    let data;
+    try { data = await res.json(); }
+    catch { throw new Error('サーバーの応答が不正です。時間をおいて再試行してください'); }
+    if (!res.ok || data.error) throw new Error(data.error || `エラーが発生しました (${res.status})`);
+
+    lastLetter = { key, letter: data.letter };
+    showResult('data:image/jpeg;base64,' + data.image, data.letter);
+    saveHistory('data:image/jpeg;base64,' + data.image, data.letter);
+    if (navigator.vibrate) navigator.vibrate(30);
+  } catch (e) {
+    toast(e.message || '通信エラーが発生しました');
+  } finally {
+    setGenerating(false);
+  }
+}
+
+function showResult(src, letter) {
+  resultImg.src = src;
+  letterText.textContent = letter;
+  downloadBtn.href = src;
+  resultCard.classList.add('show');
+  resultCard.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/* ─────────── 結果アクション ─────────── */
+$('copyBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(letterText.textContent);
+    toast('お手紙をコピーしました');
+  } catch { toast('コピーできませんでした'); }
+});
+
+shareBtn.addEventListener('click', async () => {
+  const src = resultImg.src;
+  if (!src) return;
+  try {
+    const blob = await (await fetch(src)).blob();
+    const file = new File([blob], 'uchinoko_letter.jpg', { type: 'image/jpeg' });
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      await navigator.share({ files: [file], title: 'うちのこレター' });
+    } else {
+      toast('この端末は共有に対応していません。保存ボタンをご利用ください');
+    }
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('共有できませんでした');
+  }
+});
+
+$('retryBtn').addEventListener('click', () => {
+  document.querySelector('.templates').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  toast('デザインを選び直して、もう一度どうぞ（お手紙はそのまま使うので速いよ）');
+});
+
+/* ─────────── 履歴（localStorage） ─────────── */
+function loadHistory() {
+  try { return JSON.parse(localStorage.getItem(HISTORY_KEY)) || []; }
+  catch { return []; }
+}
+function saveHistory(src, letter) {
+  let items = loadHistory();
+  items.unshift({ img: src, letter, ts: Date.now() });
+  items = items.slice(0, HISTORY_MAX);
+  while (items.length) {
+    try { localStorage.setItem(HISTORY_KEY, JSON.stringify(items)); break; }
+    catch { items.pop(); }
+  }
+  renderHistory();
+}
+function renderHistory() {
+  const items = loadHistory();
+  const cardEl = $('historyCard'), strip = $('historyStrip');
+  if (!items.length) { cardEl.style.display = 'none'; return; }
+  cardEl.style.display = 'block';
+  strip.innerHTML = '';
+  items.forEach(item => {
+    const b = document.createElement('button');
+    b.className = 'history-item';
+    b.type = 'button';
+    b.innerHTML = `<img src="${item.img}" alt="過去のお手紙">`;
+    b.addEventListener('click', () => showResult(item.img, item.letter));
+    strip.appendChild(b);
+  });
+}
+$('historyClear').addEventListener('click', () => {
+  localStorage.removeItem(HISTORY_KEY);
+  renderHistory();
+  toast('履歴を削除しました');
+});
+
+/* ─────────── オフライン検知・PWA ─────────── */
+window.addEventListener('offline', () => toast('オフラインになりました'));
+window.addEventListener('online', () => toast('オンラインに戻りました'));
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+  });
+}
+
+renderHistory();
+updateCta();
+</script>
+</body>
+</html>

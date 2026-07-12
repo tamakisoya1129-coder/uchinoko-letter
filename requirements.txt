@@ -1,0 +1,6 @@
+flask
+gunicorn
+anthropic
+pillow
+pilmoji
+numpy
