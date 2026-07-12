@@ -2,6 +2,7 @@ services:
   - type: web
     name: uchinoko-letter
     runtime: python
+    plan: free
     buildCommand: bash build.sh
     startCommand: gunicorn app:app
     envVars:
