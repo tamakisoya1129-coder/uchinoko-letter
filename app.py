@@ -143,11 +143,12 @@ def write_letter(name, traits, episode):
             '- 80〜130文字\n'
             '- ペット本人の一人称視点。あたたかく、すこしユーモラスに\n'
             '- ひらがなを多めに、むずかしい漢字は使わない\n'
+            '- 改行は入れず、ひとつづきの文章にする\n'
             '- 最後は「' + name + 'より」で締める\n'
             '- 手紙の本文のみを出力（説明・かぎかっこは不要）'
         )}],
     )
-    text = msg.content[0].text.strip()
+    text = ' '.join(msg.content[0].text.split())
     return text[:MAX_LETTER_LEN]
 
 

@@ -220,7 +220,7 @@ def render_letter(photo, letter, name):
     img = spaced_text(img, 'Dear My Family', 512, load_font(28), (170, 140, 100, 255), spacing=3)
 
     # 罫線と本文
-    font, lines = fit_lines(letter, 800, 42, 6)
+    font, lines = fit_lines(letter, 800, 42, 6, min_size=26)
     lh = max(line_h(font) + 22, 64)
     y0 = 596
     d = ImageDraw.Draw(img)
@@ -471,7 +471,7 @@ def render_bubble(photo, letter, name):
     # 吹き出し
     bubble = new_layer()
     bd = ImageDraw.Draw(bubble)
-    bx0, by0, bx1, by1 = 56, 600, W - 56, 992
+    bx0, by0, bx1, by1 = 56, 560, W - 56, 992
     bd.rounded_rectangle([bx0, by0, bx1, by1], radius=44, fill=(255, 255, 255, 246),
                          outline=(20, 20, 20, 255), width=6)
     bd.polygon([(330, by0 + 6), (250, by0 - 110), (450, by0 + 6)], fill=(255, 255, 255, 246))
@@ -479,7 +479,7 @@ def render_bubble(photo, letter, name):
     bd.line([(250, by0 - 110), (450, by0)], fill=(20, 20, 20, 255), width=6)
     img = composite(img, bubble)
 
-    font, lines = fit_lines(letter, 840, 44, 4, min_size=28)
+    font, lines = fit_lines(letter, 840, 44, 5, min_size=26)
     lh = line_h(font) + 14
     ty = by0 + ((by1 - by0) - (lh * len(lines) - 14)) // 2
     draw_lines(img, lines, font, W // 2, ty, fill=(24, 24, 24), gap=14)
@@ -581,8 +581,8 @@ def render_cafe(photo, letter, name):
     d.text(((W - text_w(f_sub, t)) // 2, 162), t, font=f_sub, fill=brown)
 
     # 楕円写真 + 二重リング
-    ew, eh = 470, 560
-    ex, ey = (W - ew) // 2, 240
+    ew, eh = 470, 520
+    ex, ey = (W - ew) // 2, 228
     pic = crop_ratio(photo, ew, eh)
     mask = Image.new('L', (ew, eh), 0)
     ImageDraw.Draw(mask).ellipse([0, 0, ew, eh], fill=255)
@@ -596,15 +596,15 @@ def render_cafe(photo, letter, name):
     # ダイヤ飾り
     dv = new_layer()
     dd = ImageDraw.Draw(dv)
-    yd = 838
+    yd = 796
     for i, dx in enumerate((-60, 0, 60)):
         s = 9 if i == 1 else 6
         dd.polygon([(W // 2 + dx, yd - s), (W // 2 + dx + s, yd), (W // 2 + dx, yd + s), (W // 2 + dx - s, yd)],
                    fill=(196, 150, 60, 220))
     img = composite(img, dv)
 
-    font, lines = fit_lines(letter, 800, 34, 3, min_size=22)
-    draw_lines(img, lines, font, W // 2, 862, fill=brown, gap=8)
+    font, lines = fit_lines(letter, 800, 34, 4, min_size=22)
+    draw_lines(img, lines, font, W // 2, 822, fill=brown, gap=8)
     return img
 
 
@@ -624,5 +624,7 @@ TEMPLATES = {
 
 def build_image(image_file, letter, name, template_name):
     photo = Image.open(image_file).convert('RGB')
+    # 改行・連続空白はレイアウト崩れ（行の重なり）の原因になるため正規化する
+    letter = ' '.join(letter.split())
     renderer = TEMPLATES.get(template_name, render_letter)
     return renderer(photo, letter, name)
